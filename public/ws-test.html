@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>WebSocket Test Client</title>
+    <style>
+        body { font-family: Arial, sans-serif; padding: 20px; }
+        .container { max-width: 800px; margin: 0 auto; }
+        .card { border: 1px solid #ddd; padding: 20px; margin: 10px 0; border-radius: 5px; }
+        input, button { padding: 10px; margin: 5px; }
+        button { background: #007bff; color: white; border: none; cursor: pointer; }
+        button:hover { background: #0056b3; }
+        .log { background: #f5f5f5; padding: 10px; margin: 10px 0; border-radius: 5px; }
+        .success { color: green; }
+        .error { color: red; }
+        .info { color: blue; }
+        #events { height: 300px; overflow-y: auto; border: 1px solid #ddd; padding: 10px; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>WebSocket Test Client</h1>
+        
+        <div class="card">
+            <h3>Connection Status</h3>
+            <div id="status">Disconnected</div>
+            <button onclick="connect()">Connect</button>
+            <button onclick="disconnect()">Disconnect</button>
+        </div>
+        
+        <div class="card">
+            <h3>Register User</h3>
+            <input type="text" id="userId" placeholder="User ID" value="user123">
+            <button onclick="register()">Register</button>
+        </div>
+        
+        <div class="card">
+            <h3>Subscribe to Order</h3>
+            <input type="text" id="orderId" placeholder="Order ID" value="ORD_123">
+            <button onclick="subscribeToOrder()">Subscribe</button>
+        </div>
+        
+        <div class="card">
+            <h3>Emit Test Event</h3>
+            <button onclick="ping()">Ping Server</button>
+        </div>
+        
+        <div class="card">
+            <h3>Real-time Events Log</h3>
+            <div id="events"></div>
+        </div>
+    </div>
+
+    <script src="/socket.io/socket.io.js"></script>
+    <script>
+        let socket = null;
+        const eventsDiv = document.getElementById('events');
+        const statusDiv = document.getElementById('status');
+
+        function logEvent(message, type = 'info') {
+            const eventDiv = document.createElement('div');
+            eventDiv.className = `log ${type}`;
+            eventDiv.innerHTML = `[${new Date().toLocaleTimeString()}] ${message}`;
+            eventsDiv.appendChild(eventDiv);
+            eventsDiv.scrollTop = eventsDiv.scrollHeight;
+        }
+
+        function connect() {
+            socket = io('http://localhost:3000');
+            
+            socket.on('connect', () => {
+                statusDiv.textContent = 'Connected';
+                statusDiv.style.color = 'green';
+                logEvent('Connected to WebSocket server', 'success');
+            });
+            
+            socket.on('disconnect', () => {
+                statusDiv.textContent = 'Disconnected';
+                statusDiv.style.color = 'red';
+                logEvent('Disconnected from server', 'error');
+            });
+            
+            socket.on('order_status_updated', (data) => {
+                logEvent(`Order Status Updated: ${JSON.stringify(data)}`, 'success');
+                // Show notification
+                if (Notification.permission === 'granted') {
+                    new Notification(`Order ${data.orderId}`, {
+                        body: `Status changed to: ${data.status}`,
+                        icon: '/favicon.ico'
+                    });
+                }
+            });
+            
+            socket.on('connect_error', (error) => {
+                logEvent(`Connection Error: ${error.message}`, 'error');
+            });
+        }
+
+        function disconnect() {
+            if (socket) {
+                socket.disconnect();
+                socket = null;
+            }
+        }
+
+        function register() {
+            if (!socket) {
+                logEvent('Please connect first', 'error');
+                return;
+            }
+            const userId = document.getElementById('userId').value;
+            socket.emit('register', userId);
+            logEvent(`Registered as user: ${userId}`, 'info');
+        }
+
+        function subscribeToOrder() {
+            if (!socket) {
+                logEvent('Please connect first', 'error');
+                return;
+            }
+            const orderId = document.getElementById('orderId').value;
+            socket.emit('subscribe-to-order', orderId);
+            logEvent(`Subscribed to order: ${orderId}`, 'info');
+        }
+
+        function ping() {
+            if (!socket) {
+                logEvent('Please connect first', 'error');
+                return;
+            }
+            socket.emit('ping', (response) => {
+                logEvent(`Ping response: ${response}`, 'info');
+            });
+        }
+
+        // Request notification permission
+        if ('Notification' in window) {
+            Notification.requestPermission();
+        }
+
+        // Auto-connect on page load
+        window.onload = connect;
+    </script>
+</body>
+</html>
